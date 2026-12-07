@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RemoteViews
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -23,27 +24,24 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         val prefs = getSharedPreferences("vibe_prefs", Context.MODE_PRIVATE)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0D1722"))
+            isFillViewport = true
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 60, 40, 40)
-            setBackgroundColor(Color.parseColor("#0D1722"))
+            setPadding(40, 60, 40, 60)
         }
         val info = TextView(this).apply {
             text = "Редактор Python-виджета (Расписание 4x2):"
             setTextColor(Color.parseColor("#1FB8FA"))
             textSize = 16f
         }
-        val editor = EditText(this).apply {
-            setText(prefs.getString("user_code", DEFAULT_CODE))
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#162436"))
-            textSize = 12f
-            minLines = 16
-        }
         val btnApply = Button(this).apply {
             text = "СОХРАНИТЬ И ОБНОВИТЬ ВИДЖЕТ"
             setOnClickListener {
-                prefs.edit().putString("user_code", editor.text.toString()).apply()
+                val ed = layout.findViewWithTag<EditText>("code_editor")
+                prefs.edit().putString("user_code", ed.text.toString()).apply()
                 VibeWidgetProvider.updateAllWidgets(this@MainActivity)
                 Toast.makeText(this@MainActivity, "Расписание обновлено!", Toast.LENGTH_SHORT).show()
             }
@@ -51,7 +49,8 @@ class MainActivity : AppCompatActivity() {
         val btnReset = Button(this).apply {
             text = "СБРОСИТЬ НА ШАБЛОН РАСПИСАНИЯ"
             setOnClickListener {
-                editor.setText(DEFAULT_CODE)
+                val ed = layout.findViewWithTag<EditText>("code_editor")
+                ed.setText(DEFAULT_CODE)
                 prefs.edit().putString("user_code", DEFAULT_CODE).apply()
                 VibeWidgetProvider.updateAllWidgets(this@MainActivity)
                 Toast.makeText(this@MainActivity, "Шаблон загружен!", Toast.LENGTH_SHORT).show()
@@ -67,12 +66,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        val editor = EditText(this).apply {
+            tag = "code_editor"
+            setText(prefs.getString("user_code", DEFAULT_CODE))
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#162436"))
+            textSize = 12f
+        }
         layout.addView(info)
-        layout.addView(editor)
         layout.addView(btnApply)
         layout.addView(btnReset)
         layout.addView(btnPin)
-        setContentView(layout)
+        layout.addView(editor)
+        scroll.addView(layout)
+        setContentView(scroll)
     }
     companion object {
         val DEFAULT_CODE = """
