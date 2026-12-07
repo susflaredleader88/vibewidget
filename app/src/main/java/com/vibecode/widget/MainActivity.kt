@@ -8,13 +8,15 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.widget.RemoteViews
-import androidx.appcompat.app.AppCompatActivity
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RemoteViews
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
@@ -30,9 +32,15 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0D1722"))
         }
         val info = TextView(this).apply {
-            text = "Сетка экрана: 6x4 | Редактор Python-виджета"
+            text = "Размер виджета (сетка 6x4) и Python-код:"
             setTextColor(Color.parseColor("#1FB8FA"))
             textSize = 16f
+        }
+        val sizes = arrayOf("4x1 (Полоса)", "4x2 (Средний)", "4x4 (Квадрат)", "4x6 (Весь экран)", "2x2 (Малый)")
+        val sizeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, sizes)
+            setSelection(prefs.getInt("size_idx", 1))
+            setBackgroundColor(Color.parseColor("#1F334D"))
         }
         val editor = EditText(this).apply {
             setText(prefs.getString("user_code", DEFAULT_CODE))
@@ -44,31 +52,47 @@ class MainActivity : AppCompatActivity() {
         val btnApply = Button(this).apply {
             text = "СОХРАНИТЬ И ОБНОВИТЬ ВИДЖЕТ"
             setOnClickListener {
-                prefs.edit().putString("user_code", editor.text.toString()).apply()
+                prefs.edit()
+                    .putString("user_code", editor.text.toString())
+                    .putInt("size_idx", sizeSpinner.selectedItemPosition)
+                    .apply()
                 VibeWidgetProvider.updateAllWidgets(this@MainActivity)
-                Toast.makeText(this@MainActivity, "Код применен к виджету!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Сохранено! Попробуй закрепить виджет", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val btnPin = Button(this).apply {
+            text = "ДОБАВИТЬ ВИДЖЕТ НА ЭКРАН (ПРИНУДИТЕЛЬНО)"
+            setOnClickListener {
+                val manager = AppWidgetManager.getInstance(this@MainActivity)
+                val provider = ComponentName(this@MainActivity, VibeWidgetProvider::class.java)
+                if (manager.isRequestPinAppWidgetSupported) {
+                    manager.requestPinAppWidget(provider, null, null)
+                } else {
+                    Toast.makeText(this@MainActivity, "Лаунчер не поддерживает авто-вставку", Toast.LENGTH_SHORT).show()
+                }
             }
         }
         layout.addView(info)
+        layout.addView(sizeSpinner)
         layout.addView(editor)
         layout.addView(btnApply)
+        layout.addView(btnPin)
         setContentView(layout)
     }
     companion object {
-        val DEFAULT_CODE = """import time, math
+        val DEFAULT_CODE = """
+import time, math
 
 def render():
     now = time.strftime("%H:%M:%S")
     val = round(50 + 45 * math.sin(time.time()), 1)
     return {
-        "cols": 4,
-        "rows": 2,
         "title": f"VIBE MONITOR • {now}",
         "body": f"Уровень: {val}% | Нажми для обновления",
         "bg_color": "#CC0D1722",
-        "border_color": "#268CD9",
         "text_color": "#1FB8FA"
-    }""".trimIndent()
+    }
+        """.trimIndent()
     }
 }
 
@@ -97,19 +121,11 @@ class VibeWidgetProvider : AppWidgetProvider() {
             val mod = py.getModule("runner")
             val jsonStr = mod.callAttr("exec_user_code", code).toString()
             val data = JSONObject(jsonStr)
-
-            val options = manager.getAppWidgetOptions(widgetId)
-            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150)
-            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 80)
-            val estCols = maxOf(1, minOf(4, (minW + 30) / 80))
-            val estRows = maxOf(1, minOf(6, (minH + 30) / 80))
-
             val views = RemoteViews(context.packageName, R.layout.widget_layout)
-            views.setTextViewText(R.id.widget_title, "${data.optString("title")} [${estCols}x${estRows}]")
+            views.setTextViewText(R.id.widget_title, data.optString("title"))
             views.setTextViewText(R.id.widget_body, data.optString("body"))
             views.setInt(R.id.widget_root, "setBackgroundColor", Color.parseColor(data.optString("bg_color", "#CC0D1722")))
             views.setTextColor(R.id.widget_title, Color.parseColor(data.optString("text_color", "#1FB8FA")))
-
             val intent = Intent(context, VibeWidgetProvider::class.java).apply { action = "ACTION_REFRESH_VIBE" }
             val pi = PendingIntent.getBroadcast(context, widgetId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             views.setOnClickPendingIntent(R.id.widget_root, pi)
